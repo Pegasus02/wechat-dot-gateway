@@ -57,12 +57,12 @@ static NSDictionary *readJSON(NSString *p){NSData *d=[NSData dataWithContentsOfF
  img.template=YES;
  self.statusItem.button.image=img;
  self.statusItem.button.title=img?@"":@"网关";
- self.statusItem.button.toolTip=[@"自嘲熊 · " stringByAppendingString:self.statusState.title];
+ self.statusItem.button.toolTip=[@"微信 Dot 网关 · " stringByAppendingString:self.statusState.title];
  self.statusItem.button.accessibilityLabel=self.statusItem.button.toolTip;
 }
 -(void)build{
  NSMenu *m=[NSMenu new]; NSMenuItem *app=[NSMenuItem new];[m addItem:app];NSMenu *sub=[NSMenu new];[sub addItemWithTitle:@"退出并停止网关" action:@selector(terminate:) keyEquivalent:@"q"];app.submenu=sub;NSApp.mainMenu=m;
- self.window=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,560,408) styleMask:(NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable) backing:NSBackingStoreBuffered defer:NO];self.window.title=@"自嘲熊 · 微信网关";self.window.releasedWhenClosed=NO;self.window.delegate=self;[self.window center];
+ self.window=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,560,408) styleMask:(NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable) backing:NSBackingStoreBuffered defer:NO];self.window.title=@"微信 Dot 网关";self.window.releasedWhenClosed=NO;self.window.delegate=self;[self.window center];
  [self text:@"微信直连" x:26 y:346 w:480 h:40 size:29 bold:YES];
  self.state=[self text:@"正在读取网关状态…" x:28 y:312 w:496 h:24 size:16 bold:YES];
  self.recent=[self text:@"" x:28 y:281 w:505 h:28 size:13 bold:NO];
