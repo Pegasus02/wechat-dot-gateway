@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-app="$PWD/build/自嘲熊微信网关.app"
+app="$PWD/build/微信 Dot 网关.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp mac/Info.plist "$app/Contents/Info.plist"
 cp assets/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
