@@ -14,6 +14,8 @@
 
 需要 macOS、Python 3（仅测试和可选回执组件使用）和 Xcode Command Line Tools（`xcode-select --install`）。运行 `./scripts/build.sh`，生成 `build/微信 Dot 网关.app`。运行 `./scripts/test.sh`，用独立临时目录验证设置和进程启停，以及关闭窗口后子进程仍运行。构建使用本地临时签名，不是公证分发包。测试覆盖无效配置、异常退出和有上限的重试、异步停止、重复启动、只读取有大小上限的普通文件及诊断文本。运行 `./scripts/preview.sh` 可在隔离目录生成界面示例。
 
+已经在运行网关？可先试 [不重启的离线演示](docs/offline-demo.md)，或用面板、菜单栏上的「网关自查…」检查本机状态。
+
 ## 后端
 
 [无网络依赖的回执轮询组件](backend/README.md)只负责在限定时间内查询回执，不会提交或重发消息。它不是完整的微信或 ChatGPT Dot 后端。

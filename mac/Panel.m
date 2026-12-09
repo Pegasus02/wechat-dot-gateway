@@ -43,6 +43,7 @@ static NSDictionary *readJSON(NSString *p){return DGReadJSON(p,65536) ?: @{};}
  NSMenu *menu=[NSMenu new];menu.autoenablesItems=NO;
  self.statusState=[menu addItemWithTitle:@"网关启动中" action:nil keyEquivalent:@""];self.statusState.enabled=NO;
  [self actionItem:@"打开网关面板" action:@selector(show:) menu:menu];
+ [self actionItem:@"网关自查…" action:@selector(showHealth:) menu:menu];
  [self actionItem:@"打开配置文件夹" action:@selector(reveal:) menu:menu];
  [menu addItem:NSMenuItem.separatorItem];
  self.statusStart=[self actionItem:@"启动网关" action:@selector(start:) menu:menu];
@@ -80,6 +81,41 @@ static NSDictionary *readJSON(NSString *p){return DGReadJSON(p,65536) ?: @{};}
 }
 -(NSString*)workerPath{return [self.settingsRoot stringByAppendingPathComponent:@"worker.json"];}
 -(void)reveal:(id)sender{if([self ensureDirectory]) [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:self.settingsRoot isDirectory:YES]];}
+-(DGConfigStatus)healthConfigStatus {
+ // A private build can override this probe to inspect its existing local configuration source.
+ NSString *path=self.workerPath;
+ struct stat entry;
+ if (lstat(path.fileSystemRepresentation,&entry) != 0)
+     return errno == ENOENT ? DGConfigStatusMissing : DGConfigStatusUnavailable;
+ NSDictionary *cfg=DGReadJSON(path,65536);
+ return DGConfigIssue(cfg) ? DGConfigStatusInvalid : DGConfigStatusValid;
+}
+-(NSString*)healthReport {
+ DGWorkerStatus state=self.stopping?DGWorkerStatusStopping:(self.busy?DGWorkerStatusStarting:
+     (self.worker.isRunning?DGWorkerStatusRunning:(self.wantRunning?DGWorkerStatusRetrying:DGWorkerStatusStopped)));
+ NSString *statusFile=[self.settingsRoot stringByAppendingPathComponent:@"wechat-daily-result.json"];
+ return DGHealthReport([self healthConfigStatus],state,DGReadJSON(statusFile,8192),[NSDate date]);
+}
+-(BOOL)copyHealth:(NSString*)report pasteboard:(NSPasteboard*)pb {
+ if (!report.length) return NO;
+ [pb clearContents];
+ return [pb setString:report forType:NSPasteboardTypeString];
+}
+-(void)showHealth:(id)sender {
+ if (self.window.attachedSheet) return;
+ // Only inspect local state. Calling refresh: here could restart the worker.
+ NSString *report=[self healthReport];
+ [self show:nil];
+ NSAlert *alert=[NSAlert new];alert.messageText=@"网关自查";
+ alert.informativeText=[report substringFromIndex:[report rangeOfString:@"\n"].location+1];
+ [alert addButtonWithTitle:@"完成"];
+ [alert addButtonWithTitle:@"复制脱敏报告"];
+ [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response){
+   if (response!=NSAlertSecondButtonReturn) return;
+   BOOL copied=[self copyHealth:report pasteboard:NSPasteboard.generalPasteboard];
+   self.note.stringValue=copied?@"脱敏报告已复制，未上传。":@"复制失败，请重试。";
+ }];
+}
 -(void)chooseConfig:(id)sender {
  if(self.worker.running || self.wantRunning || self.stopping){self.note.stringValue=@"请先停止网关，再更换配置。";return;}
  NSOpenPanel *dialog=[NSOpenPanel openPanel];dialog.canChooseFiles=YES;dialog.canChooseDirectories=NO;dialog.allowsMultipleSelection=NO;dialog.allowedFileTypes=@[@"json"];dialog.prompt=@"检查配置";
@@ -103,7 +139,7 @@ static NSDictionary *readJSON(NSString *p){return DGReadJSON(p,65536) ?: @{};}
  self.state=[self label:@"正在检查本机进程…" size:17 weight:NSFontWeightSemibold];
  self.recent=[self label:@"" size:13 weight:NSFontWeightRegular];
  self.start=[self action:@"启动" sel:@selector(start:)];self.stop=[self action:@"停止…" sel:@selector(stop:)];
- NSStackView *buttons=[self stack:@[self.start,self.stop,[self action:@"刷新" sel:@selector(refresh:)]] horizontal:YES];
+ NSStackView *buttons=[self stack:@[self.start,self.stop,[self action:@"刷新" sel:@selector(refresh:)],[self action:@"网关自查…" sel:@selector(showHealth:)]] horizontal:YES];
  self.style=[[NSPopUpButton alloc]initWithFrame:NSZeroRect pullsDown:NO];[self.style addItemsWithTitles:@[@"默认",@"精简",@"详细"]];self.style.target=self;self.style.action=@selector(save:);
  self.progress=[NSButton checkboxWithTitle:@"长任务先发等待提示" target:self action:@selector(save:)];
  self.note=[self label:@"设置保存在本机，后端支持时生效。" size:12 weight:NSFontWeightRegular];self.note.textColor=NSColor.secondaryLabelColor;
@@ -223,6 +259,15 @@ int main(int argc,const char **argv){@autoreleasepool{
  if(![demo writeToFile:[p.settingsRoot stringByAppendingPathComponent:@"worker.json"] atomically:YES])return 8;
  [p spawnConfigured];if(!p.worker.running)return 4;pid_t supervised=p.worker.processIdentifier;
  [p setupStatus];if(!p.statusItem.menu||p.statusStart.enabled||!p.statusStop.enabled)return 6;
+ NSData *result=[NSJSONSerialization dataWithJSONObject:@{@"state":@"sent",@"checkedAt":@"2000-01-01T00:00:00Z",@"raw":@"PRIVATE-BODY-DO-NOT-LEAK"} options:0 error:NULL];
+ [result writeToFile:[p.settingsRoot stringByAppendingPathComponent:@"wechat-daily-result.json"] atomically:YES];
+ NSString *report=[p healthReport];
+ if(![report containsString:@"已过时"]||![report containsString:@"通过本机校验"]||[report containsString:@"PRIVATE-BODY"]||[report containsString:p.settingsRoot])return 15;
+ NSPasteboard *board=[NSPasteboard pasteboardWithUniqueName];BOOL copied=[p copyHealth:report pasteboard:board]&&[[board stringForType:NSPasteboardTypeString] isEqual:report];[board releaseGlobally];if(!copied)return 16;
+ NSMenuItem *healthItem=[p.statusItem.menu itemWithTitle:@"网关自查…"];
+ if(!healthItem || ![NSApp sendAction:healthItem.action to:healthItem.target from:healthItem])return 17;
+ if(!p.window.attachedSheet || !p.worker.running || p.worker.processIdentifier!=supervised)return 18;
+ [p.window endSheet:p.window.attachedSheet returnCode:NSAlertFirstButtonReturn];
  [p.window close];if(!p.worker.running||[p applicationShouldTerminateAfterLastWindowClosed:NSApp])return 7;
  __block BOOL finished=NO;[p stopAsync:^{finished=YES;}];
  NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:5];
@@ -240,6 +285,6 @@ int main(int argc,const char **argv){@autoreleasepool{
  int child=p.worker.processIdentifier;[p start:nil];if(child!=p.worker.processIdentifier)return 12;
  finished=NO;[p stopAsync:^{finished=YES;}];deadline=[NSDate dateWithTimeIntervalSinceNow:5];while(!finished&&deadline.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
  if(!finished||p.wantRunning||p.worker)return 13;
- puts("PASS: AppKit settings, menu, close-to-background, asynchronous stop, invalid configuration, crash backoff, retry, single worker and explicit stop");return 0;}
+ puts("PASS: AppKit settings, menu, close-to-background, asynchronous stop, invalid configuration, crash backoff, retry, single worker, explicit stop, read-only diagnostic through menu and isolated copy");return 0;}
  NSApp.delegate=p;[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];[NSApp run];return 0;
 }}
