@@ -1,0 +1,13 @@
+.DS_Store
+*.app
+build/
+.runtime/
+*.log
+.env
+.env.*
+*auth.json
+*token*
+*cookie*
+*binding*
+*journal*
+__pycache__/
